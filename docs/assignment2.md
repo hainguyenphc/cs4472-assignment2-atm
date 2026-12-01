@@ -380,3 +380,94 @@ Implemented in `src/test/java/bank/utils/WithdrawalSliceTest.java`.
 | TC-W03 | 6-10-18-19-28-30 | false | 200 | 500 | Monday | Non-student, balance < $1,000: 0.2% | 0.40 |
 | TC-W04 | 6-10-18-20-21-28-30 | false | 200 | 5000 | Monday | Non-student, $1,000 ≤ balance < $10,000: 0.1% | 0.20 |
 | TC-W05 | 6-10-18-20-23-28-30 | false | 200 | 20000 | Monday | Non-student, balance > $10,000: no fee | 0.00 |
+
+## Test results
+
+From the CI run on PR #8 ([run 46546186539](https://github.com/hainguyenphc/cs4472-assignment2-atm/actions/runs/46546186539)):
+
+| Bucket | JUnit class | Tests | Passed | Failed |
+|---|---|---|---|---|
+| Withdrawal | `WithdrawalSliceTest` | 5 | 5 | 0 |
+| Deposit | `DepositDuPathTest` | 8 | 7 | 1 |
+| Transfer | `TransferBasisPathTest` | 16 | 0 | 16 |
+| **Total** | | **29** | **12** | **17** |
+
+The full CI suite has 32 tests. The other three come with the course starter code, and all pass.
+
+| Test case | Operation | Expected fee ($) | Actual fee ($) | Result |
+|---|---|---|---|---|
+| TC-W01 | Withdrawal | 0.00 | 0.00 | Pass |
+| TC-W02 | Withdrawal | 0.20 | 0.20 | Pass |
+| TC-W03 | Withdrawal | 0.40 | 0.40 | Pass |
+| TC-W04 | Withdrawal | 0.20 | 0.20 | Pass |
+| TC-W05 | Withdrawal | 0.00 | 0.00 | Pass |
+| TC-D01 | Deposit | 2.00 | 2.00 | Pass |
+| TC-D02 | Deposit | 1.00 | 1.00 | Pass |
+| TC-D03 | Deposit | 0.25 | 0.25 | Pass |
+| TC-D04 | Deposit | 0.00 | 0.10 | **Fail** |
+| TC-D05 | Deposit | 10.00 | 10.00 | Pass |
+| TC-D06 | Deposit | 5.00 | 5.00 | Pass |
+| TC-D07 | Deposit | 1.00 | 1.00 | Pass |
+| TC-D08 | Deposit | 0.00 | 0.00 | Pass |
+| TC-T01 | Transfer | 0.05 | 0.5 | **Fail** |
+| TC-T02 | Transfer | 0.10 | 1.00 | **Fail** |
+| TC-T03 | Transfer | 0.10 | 1.00 | **Fail** |
+| TC-T04 | Transfer | 0.25 | 2.5 | **Fail** |
+| TC-T05 | Transfer | 0.025 | 0.25 | **Fail** |
+| TC-T06 | Transfer | 0.125 | 1.25 | **Fail** |
+| TC-T07 | Transfer | 0.50 | 5.00 | **Fail** |
+| TC-T08 | Transfer | 0.05 | 0.5 | **Fail** |
+| TC-T09 | Transfer | 0.25 | 2.5 | **Fail** |
+| TC-T10 | Transfer | 0.20 | 2.00 | **Fail** |
+| TC-T11 | Transfer | 0.50 | 5.00 | **Fail** |
+| TC-T12 | Transfer | 0.05 | 0.5 | **Fail** |
+| TC-T13 | Transfer | 0.25 | 2.5 | **Fail** |
+| TC-T14 | Transfer | 1.00 | 10.00 | **Fail** |
+| TC-T15 | Transfer | 0.10 | 1.00 | **Fail** |
+| TC-T16 | Transfer | 0.50 | 11.00 | **Fail** |
+
+## Fault localization
+
+All faults are in `src/main/java/bank/utils/FeesCalculator.java`. Each failing test reaches a
+different faulty assignment, so no two tests share an entry.
+
+| Fault | Failing test | Method | Line | Justification |
+|---|---|---|---|---|
+| DF-1 | TC-D04 | `calculateDepositInterest` | 50 | The fee is $0.10 instead of $0 because DU4 carries `interestPercentage = 0.002` to line 70, but this rule has no fee. |
+| TF-1 | TC-T01 | `calculateTransferFee` | 83 | The fee is $0.5 instead of $0.05 because P1 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
+| TF-2 | TC-T02 | `calculateTransferFee` | 113 | The fee is $1 instead of $0.1 because P2 assigns `feePercentage = 0.02`; the specified rate is 0.002. |
+| TF-3 | TC-T03 | `calculateTransferFee` | 97 | The fee is $1 instead of $0.1 because P3 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
+| TF-4 | TC-T04 | `calculateTransferFee` | 89 | The fee is $2.5 instead of $0.25 because P4 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
+| TF-5 | TC-T05 | `calculateTransferFee` | 85 | The fee is $0.25 instead of $0.025 because P5 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
+| TF-6 | TC-T06 | `calculateTransferFee` | 91 | The fee is $1.25 instead of $0.125 because P6 assigns `feePercentage = 0.025`; the specified rate is 0.0025. |
+| TF-7 | TC-T07 | `calculateTransferFee` | 103 | The fee is $5 instead of $0.5 because P7 assigns `feePercentage = 0.025`; the specified rate is 0.0025. |
+| TF-8 | TC-T08 | `calculateTransferFee` | 99 | The fee is $0.5 instead of $0.05 because P8 assigns `feePercentage = 0.0025`; the specified rate is 0.00025. |
+| TF-9 | TC-T09 | `calculateTransferFee` | 105 | The fee is $2.5 instead of $0.25 because P9 assigns `feePercentage = 0.0125`; the specified rate is 0.00125. |
+| TF-10 | TC-T10 | `calculateTransferFee` | 127 | The fee is $2 instead of $0.2 because P10 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
+| TF-11 | TC-T11 | `calculateTransferFee` | 119 | The fee is $5 instead of $0.5 because P11 assigns `feePercentage = 0.1`; the specified rate is 0.01. |
+| TF-12 | TC-T12 | `calculateTransferFee` | 115 | The fee is $0.5 instead of $0.05 because P12 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
+| TF-13 | TC-T13 | `calculateTransferFee` | 121 | The fee is $2.5 instead of $0.25 because P13 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
+| TF-14 | TC-T14 | `calculateTransferFee` | 133 | The fee is $10 instead of $1 because P14 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
+| TF-15 | TC-T15 | `calculateTransferFee` | 129 | The fee is $1 instead of $0.1 because P15 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
+| TF-16 | TC-T16 | `calculateTransferFee` | 135 | The fee is $11 instead of $0.5 because P16 assigns `feePercentage = 0.055`; the specified rate is 0.0025. |
+
+## Coverage
+
+JaCoCo figures (covered/total) for `FeesCalculator`, from the "Report FeesCalculator coverage" step
+of the same CI run:
+
+| Method | Instructions | Lines | Branches |
+|---|---|---|---|
+| `calculateWithdrawalFee` | 36/36 | 11/11 | 9/10 |
+| `calculateDepositInterest` | 55/55 | 17/17 | 14/14 |
+| `calculateTransferFee` | 111/111 | 33/33 | 30/30 |
+| Whole class (including the constructor) | 205/205 | 62/62 | 53/54 |
+
+Every line is covered, which supports the statement coverage claims for the withdrawal slice and
+the deposit DU-paths. All 30 transfer branches are covered, as expected from the basis paths. The
+one missed branch is the Sunday outcome in line 12, which statement coverage does not need (WA4).
+These figures are for the full suite, including the starter test `withdrawalTest`. That test only
+follows the path already covered by TC-W04, so it adds no coverage.
+
+The coverage comment on the PR shows a lower figure because it covers the whole project, including
+the UI, session and database code that this assignment does not target.
