@@ -262,3 +262,59 @@ fee is the amount times the rate in the specification table above.
 | TC-T14 | P14 | false | 200 | 2000 | 500 | 200 × 0.005 = 1.00 |
 | TC-T15 | P15 | false | 200 | 500 | 2000 | 200 × 0.0005 = 0.10 |
 | TC-T16 | P16 | false | 200 | 2000 | 2000 | 200 × 0.0025 = 0.50 |
+
+## Deposit fee (`FeesCalculator.calculateDepositInterest`): DU-path testing
+
+### Process
+
+1. **Find the definitions** of `interestPercentage`: every statement that assigns it a value.
+2. **Find its uses.** The only one is the computation use (c-use) at line 70,
+   `double interest = amount * interestPercentage`.
+3. **List the paths from each definition to the use** and check that each is definition-clear.
+4. **Find the execution path** that reaches each definition. A DU-path starts at its definition,
+   so the decisions before it are not part of the DU-path, but a test must satisfy them to reach it.
+5. **Pick one test case per DU-path.** It executes every statement on that DU-path. The expected
+   fee comes from the specification rule that the inputs satisfy.
+
+### Assumptions
+
+- **DA1 - Code under test.** As in TA1. Following the assignment's note, the use is the statement in
+  the provided code, which has no rounding call.
+- **DA2 - Declaration.** Line 35 (`double interestPercentage;`) assigns no value, so it is not a
+  definition. It is merged into the entry node 33.
+- **DA3 - Terminology.** The method returns "interest", but the specification calls the same
+  amount a fee. We compare the return value with the specified fee.
+- **DA4 - Inputs and oracle.** Inputs are valid and away from the thresholds. The expected fee is
+  the amount times the specified rate, compared with a tolerance of 1e-9.
+
+### DU-paths for `interestPercentage`
+
+| DU-path | Definition | Use | Node sequence | Definition-clear | Execution path that covers it |
+|---|---|---|---|---|---|
+| DU1 | 42 | 70 (c-use) | 42-70 | Yes | 33-37-39-41-42-70-72 |
+| DU2 | 44 | 70 (c-use) | 44-70 | Yes | 33-37-39-41-44-70-72 |
+| DU3 | 48 | 70 (c-use) | 48-70 | Yes | 33-37-39-47-48-70-72 |
+| DU4 | 50 | 70 (c-use) | 50-70 | Yes | 33-37-39-47-50-70-72 |
+| DU5 | 56 | 70 (c-use) | 56-70 | Yes | 33-37-54-55-56-70-72 |
+| DU6 | 58 | 70 (c-use) | 58-70 | Yes | 33-37-54-55-58-70-72 |
+| DU7 | 62 | 70 (c-use) | 62-70 | Yes | 33-37-54-61-62-70-72 |
+| DU8 | 64 | 70 (c-use) | 64-70 | Yes | 33-37-54-61-64-70-72 |
+
+The eight definitions are on mutually exclusive branches, and control goes straight from each one
+to line 70. No path can therefore redefine the variable before its use, and all eight DU-paths
+are definition-clear.
+
+### Test cases
+
+Implemented in `src/test/java/bank/utils/DepositDuPathTest.java`.
+
+| Test case | DU-path | student | amount | accountBalance | Specification rule (Deposit) | Expected fee ($) |
+|---|---|---|---|---|---|---|
+| TC-D01 | DU1 | true | 200 | 2000 | Student, amount > $100, balance > $1,000: 1% | 2.00 |
+| TC-D02 | DU2 | true | 200 | 500 | Student, amount > $100, otherwise: 0.5% | 1.00 |
+| TC-D03 | DU3 | true | 50 | 6000 | Student, amount ≤ $100, balance > $5,000: 0.5% | 0.25 |
+| TC-D04 | DU4 | true | 50 | 2000 | Student, amount ≤ $100, otherwise: no fee | 0.00 |
+| TC-D05 | DU5 | false | 1000 | 6000 | Non-student, amount > $500, balance > $5,000: 1% | 10.00 |
+| TC-D06 | DU6 | false | 1000 | 2000 | Non-student, amount > $500, otherwise: 0.5% | 5.00 |
+| TC-D07 | DU7 | false | 200 | 20000 | Non-student, amount ≤ $500, balance > $10,000: 0.5% | 1.00 |
+| TC-D08 | DU8 | false | 200 | 5000 | Non-student, amount ≤ $500, otherwise: no fee | 0.00 |
