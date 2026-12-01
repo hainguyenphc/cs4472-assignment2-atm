@@ -8,7 +8,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /**
  * Basis path tests for calculateTransferFee: one test per basis path P1-P16 (V(G) = 16).
  * The path column lists CFG nodes (source lines). Derivation: docs/assignment2.md.
- * Expected fees come from the Assignment 2 specification, not from the code.
+ * Expected fees: Assignment 2, "The business logic: fee requirements", Transfer.
  */
 class TransferBasisPathTest {
 	private static final double TOLERANCE = 1e-9;
