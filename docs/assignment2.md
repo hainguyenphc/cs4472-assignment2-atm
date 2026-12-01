@@ -318,3 +318,65 @@ Implemented in `src/test/java/bank/utils/DepositDuPathTest.java`.
 | TC-D06 | DU6 | false | 1000 | 2000 | Non-student, amount > $500, otherwise: 0.5% | 5.00 |
 | TC-D07 | DU7 | false | 200 | 20000 | Non-student, amount ≤ $500, balance > $10,000: 0.5% | 1.00 |
 | TC-D08 | DU8 | false | 200 | 5000 | Non-student, amount ≤ $500, otherwise: no fee | 0.00 |
+
+## Withdrawal fee (`FeesCalculator.calculateWithdrawalFee`): slice-based testing
+
+### Process
+
+1. **Set the criterion** FinalUse(`fee`), the statement `return fee` at line 30. The slice is
+   S(fee, 30).
+2. **Work backwards** from line 30, adding every statement that the value of `fee` depends on
+   through data. Then add the decisions that control those statements, and the definitions those
+   decisions use, until nothing new is added.
+3. **Choose tests** until every executable statement in the slice has run at least once.
+4. **Take the expected fee** from the specification rule that each test's inputs satisfy.
+
+### Assumptions
+
+- **WA1 - Code under test.** As in TA1. The provided method has no rounding call to ignore.
+- **WA2 - Declaration.** Line 8 (`double feePercentage;`) assigns no value, so it is not a slice
+  element. It would only be kept to make the slice compile.
+- **WA3 - Parameters.** Line 6 is the method entry, where the four parameters are defined.
+- **WA4 - Compound decision.** Line 12 is one statement. Statement coverage needs both of its
+  outcomes, because they lead to lines 13 and 15, but not every combination of its two conditions.
+  One weekend day (Saturday) is enough.
+- **WA5 - Day of week.** `dayOfWeek` uses the `java.util.Calendar` constants.
+- **WA6 - Specification gap.** The specification gives no fee for a non-student whose balance is
+  exactly $10,000. We do not test that value; TC-W05 uses $20,000.
+- **WA7 - Inputs and oracle.** Inputs are valid and away from the thresholds. The expected fee is
+  the amount times the specified rate, compared with a tolerance of 1e-9.
+
+### Slice S(fee, 30)
+
+| Line | Statement | Why it is in the slice |
+|---|---|---|
+| 30 | `return fee` | The slicing criterion |
+| 28 | `double fee = amount * feePercentage` | Defines `fee`, used at 30 |
+| 13 | `feePercentage = 0.0` | Definition of `feePercentage` that reaches 28 |
+| 15 | `feePercentage = 0.001` | Definition of `feePercentage` that reaches 28 |
+| 19 | `feePercentage = 0.002` | Definition of `feePercentage` that reaches 28 |
+| 21 | `feePercentage = 0.001` | Definition of `feePercentage` that reaches 28 |
+| 23 | `feePercentage = 0.0` | Definition of `feePercentage` that reaches 28 |
+| 12 | `if (dayOfWeek is SATURDAY or SUNDAY)` | Controls 13 and 15 |
+| 18 | `if (accountBalance < 1000.00)` | Controls 19 and 20 |
+| 20 | `else if (accountBalance < 10000.00)` | Controls 21 and 23 |
+| 10 | `if (student)` | Controls 12 and 18 |
+| 6 | Method entry | Defines `amount` (used at 28), `student` (10), `dayOfWeek` (12) and `accountBalance` (18, 20) |
+
+S(fee, 30) = {6, 10, 12, 13, 15, 18, 19, 20, 21, 23, 28, 30}. This is every executable statement in
+the method, because the method computes only `fee`.
+
+The five definitions of `feePercentage` are on mutually exclusive branches. One test can execute
+only one of them, so at least five tests are needed, and the five below cover the whole slice.
+
+### Test cases
+
+Implemented in `src/test/java/bank/utils/WithdrawalSliceTest.java`.
+
+| Test case | Slice statements executed | student | amount | accountBalance | dayOfWeek | Specification rule (Withdrawal) | Expected fee ($) |
+|---|---|---|---|---|---|---|---|
+| TC-W01 | 6-10-12-13-28-30 | true | 200 | 500 | Saturday | Student, weekend: no fee | 0.00 |
+| TC-W02 | 6-10-12-15-28-30 | true | 200 | 500 | Monday | Student, otherwise: 0.1% | 0.20 |
+| TC-W03 | 6-10-18-19-28-30 | false | 200 | 500 | Monday | Non-student, balance < $1,000: 0.2% | 0.40 |
+| TC-W04 | 6-10-18-20-21-28-30 | false | 200 | 5000 | Monday | Non-student, $1,000 ≤ balance < $10,000: 0.1% | 0.20 |
+| TC-W05 | 6-10-18-20-23-28-30 | false | 200 | 20000 | Monday | Non-student, balance > $10,000: no fee | 0.00 |
