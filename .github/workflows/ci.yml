@@ -83,6 +83,32 @@ jobs:
         if: steps.phase.outputs.mode == 'fix'
         run: mvn -B test
 
+      - name: Report FeesCalculator coverage
+        if: always() && steps.phase.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          root = ET.parse("target/site/jacoco/jacoco.xml").getroot()
+          cls = root.find(".//class[@name='bank/utils/FeesCalculator']")
+          kinds = ("INSTRUCTION", "LINE", "BRANCH")
+          print("### FeesCalculator coverage (covered/total)\n")
+          print("| Method | Instructions | Lines | Branches |")
+          print("|---|---|---|---|")
+          for item in [*cls.findall("method"), cls]:
+              found = {c.get("type"): c for c in item.findall("counter")}
+              cells = []
+              for kind in kinds:
+                  c = found.get(kind)
+                  if c is None:
+                      cells.append("n/a")
+                  else:
+                      covered, missed = int(c.get("covered")), int(c.get("missed"))
+                      cells.append(f"{covered}/{covered + missed}")
+              name = "Whole class" if item is cls else item.get("name")
+              print(f"| {name} | " + " | ".join(cells) + " |")
+          PY
+
       - name: Publish JUnit results
         if: always() && steps.phase.outcome == 'success'
         continue-on-error: true
