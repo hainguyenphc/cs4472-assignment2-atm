@@ -471,3 +471,26 @@ follows the path already covered by TC-W04, so it adds no coverage.
 
 The coverage comment on the PR shows a lower figure because it covers the whole project, including
 the UI, session and database code that this assignment does not target.
+
+## Bonus: faults outside `FeesCalculator`
+
+**Technique.** DU-path testing of the variables that hold the new account balance. The tests are in
+`src/test/java/bank/transactions/BankTransactionDataFlowTest.java`. They use the real
+`FeesCalculator` and mock only `DBHandler`, because its constructor opens the real database.
+
+**Assumptions.**
+- **BA1 - Transfer.** The balance saved for an account must be the one the receipt reports for it.
+  This does not depend on the fee amount, so the rate faults TF-1 to TF-16 cannot cause the failure.
+- **BA2 - Withdrawal.** The specification gives the fee but not the new balance. We take a fee to be
+  a charge, so it lowers the balance. `calculateWithdrawalFee` returns the correct fee for these
+  inputs (TC-W03), so a fee fault cannot cause the failure.
+
+| Test case | Class | Variable | DU-path | Inputs (non-student) | Expected |
+|---|---|---|---|---|---|
+| TC-B01 | `BankTransfer` | `newFromAmount` | 46-48-50-51 (definition at 46, use at 51) | Chequing $5,000 to Savings $2,000, amount $200 | Chequing is saved with the balance reported for Chequing |
+| TC-B02 | `BankWithdrawal` | `amountRequired` | 44-47-48-50 (definition at 44, use at 50) | Chequing $500, amount $200 | Chequing is saved as 500 − 200 − 0.40 = $299.60 |
+
+| Fault | Failing test | Class, method and line | Justification |
+|---|---|---|---|
+| BF-1 | TC-B01 | `BankTransfer.perform`, lines 50-51 | `newToAmount` is saved to the source account and `newFromAmount` to the destination, so the saved balances are swapped. |
+| BF-2 | TC-B02 | `BankWithdrawal.perform`, line 44 | `amountRequired = amount - fees` subtracts the fee instead of adding it, so the customer keeps the fee instead of paying it. |
