@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * Statement coverage of the backward slice S(fee, 30) of calculateWithdrawalFee.
  * The slice column lists the slice statements each test executes. Derivation: docs/assignment2.md.
- * Expected fees come from the Assignment 2 specification, not from the code.
+ * Expected fees: Assignment 2, "The business logic: fee requirements", Withdrawal.
  */
 class WithdrawalSliceTest {
 	private static final double TOLERANCE = 1e-9;

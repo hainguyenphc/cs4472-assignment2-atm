@@ -32,8 +32,8 @@ class BankTransactionDataFlowTest {
 		Mockito.when(dbHandler.isStudent(USER)).thenReturn(false);
 	}
 
-	// TC-B01: BankTransfer, DU-path 46-48-50-51 of newFromAmount.
-	// The balance saved for the source account must be the one reported for it.
+	// TC-B01: BankTransfer, DU-path 46-47-48-50-51 of newFromAmount.
+	// The balance saved for the source account must be the one reported for it (assumption BA1).
 	@Test
 	void transferSavesSourceBalanceToSourceAccount() throws Exception {
 		Mockito.when(dbHandler.getBalance(USER, AccountType.Chequing)).thenReturn(5000.0);
@@ -47,7 +47,7 @@ class BankTransactionDataFlowTest {
 	}
 
 	// TC-B02: BankWithdrawal, DU-path 44-47-48-50 of amountRequired.
-	// Non-student, balance below $1,000: the fee is 0.2% of 200 = 0.40, so 500 - 200 - 0.40 is left.
+	// Spec, Withdrawal (and BA2): non-student, balance below $1,000. The fee is 0.2% of 200 = 0.40, so 500 - 200 - 0.40 is left.
 	@Test
 	void withdrawalChargesFeeToAccount() throws Exception {
 		Mockito.when(dbHandler.getBalance(USER, AccountType.Chequing)).thenReturn(500.0);

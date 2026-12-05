@@ -1,8 +1,114 @@
 # CS 4472 Assignment 2: White-Box Testing
 
-## Transfer fee (`FeesCalculator.calculateTransferFee`): basis path testing
+This report covers white-box testing of `bank.utils.FeesCalculator`. Expected fees come from the
+Assignment 2 specification ("The business logic: fee requirements"), and each test maps to a
+structure in the code.
 
-### Process
+| Operation | Method | Technique | JUnit class | Tests |
+|---|---|---|---|---|
+| Withdrawal | `calculateWithdrawalFee` | Slice on FinalUse(`fee`), statement coverage | `bank.utils.WithdrawalSliceTest` | TC-W01 to TC-W05 |
+| Deposit | `calculateDepositInterest` | DU-paths of `interestPercentage` | `bank.utils.DepositDuPathTest` | TC-D01 to TC-D08 |
+| Transfer | `calculateTransferFee` | Basis path testing | `bank.utils.TransferBasisPathTest` | TC-T01 to TC-T16 |
+| Bonus | `BankTransfer.perform`, `BankWithdrawal.perform` | DU-paths | `bank.transactions.BankTransactionDataFlowTest` | TC-B01, TC-B02 |
+
+## 1. Process, assumptions and analysis
+
+### 1.1 Withdrawal: slice-based testing
+
+#### Process
+
+1. **Set the criterion** FinalUse(`fee`), the statement `return fee` at line 30. The slice is
+   S(fee, 30).
+2. **Work backwards** from line 30, adding every statement that the value of `fee` depends on
+   through data. Then add the decisions that control those statements, and the definitions those
+   decisions use, until nothing new is added.
+3. **Choose tests** until every executable statement in the slice has run at least once.
+4. **Take the expected fee** from the specification rule that each test's inputs satisfy.
+
+#### Assumptions
+
+- **WA1 - Code under test.** The analysis uses `src/main/java/bank/utils/FeesCalculator.java` as provided in the
+  course repository (commit `a617ec3`). All line numbers refer to that file. The provided method has no rounding call to ignore.
+- **WA2 - Declaration.** Line 8 (`double feePercentage;`) assigns no value, so it is not a slice
+  element. It would only be kept to make the slice compile.
+- **WA3 - Parameters.** Line 6 is the method entry, where the four parameters are defined.
+- **WA4 - Compound decision.** Line 12 is one statement. Statement coverage needs both of its
+  outcomes, because they lead to lines 13 and 15, but not every combination of its two conditions.
+  One weekend day (Saturday) is enough.
+- **WA5 - Day of week.** `dayOfWeek` uses the `java.util.Calendar` constants.
+- **WA6 - Specification gap.** The specification gives no fee for a non-student whose balance is
+  exactly $10,000. We do not test that value; TC-W05 uses $20,000.
+- **WA7 - Inputs and oracle.** Inputs are valid and away from the thresholds. The expected fee is
+  the amount times the specified rate, compared with a tolerance of 1e-9.
+
+#### Slice S(fee, 30)
+
+| Line | Statement | Why it is in the slice |
+|---|---|---|
+| 30 | `return fee` | The slicing criterion |
+| 28 | `double fee = amount * feePercentage` | Defines `fee`, used at 30 |
+| 13 | `feePercentage = 0.0` | Definition of `feePercentage` that reaches 28 |
+| 15 | `feePercentage = 0.001` | Definition of `feePercentage` that reaches 28 |
+| 19 | `feePercentage = 0.002` | Definition of `feePercentage` that reaches 28 |
+| 21 | `feePercentage = 0.001` | Definition of `feePercentage` that reaches 28 |
+| 23 | `feePercentage = 0.0` | Definition of `feePercentage` that reaches 28 |
+| 12 | `if (dayOfWeek is SATURDAY or SUNDAY)` | Controls 13 and 15 |
+| 18 | `if (accountBalance < 1000.00)` | Controls 19 and 20 |
+| 20 | `else if (accountBalance < 10000.00)` | Controls 21 and 23 |
+| 10 | `if (student)` | Controls 12 and 18 |
+| 6 | Method entry | Defines `amount` (used at 28), `student` (10), `dayOfWeek` (12) and `accountBalance` (18, 20) |
+
+S(fee, 30) = {6, 10, 12, 13, 15, 18, 19, 20, 21, 23, 28, 30}. This is every executable statement in
+the method, because the method computes only `fee`.
+
+The five definitions of `feePercentage` are on mutually exclusive branches. One test can execute
+only one of them, so at least five tests are needed, and the five in section 2.1 cover the whole slice.
+
+### 1.2 Deposit: DU-path testing
+
+#### Process
+
+1. **Find the definitions** of `interestPercentage`: every statement that assigns it a value.
+2. **Find its uses.** The only one is the computation use (c-use) at line 70,
+   `double interest = amount * interestPercentage`.
+3. **List the paths from each definition to the use** and check that each is definition-clear.
+4. **Find the execution path** that reaches each definition. A DU-path starts at its definition,
+   so the decisions before it are not part of the DU-path, but a test must satisfy them to reach it.
+5. **Pick one test case per DU-path.** It executes every statement on that DU-path. The expected
+   fee comes from the specification rule that the inputs satisfy.
+
+#### Assumptions
+
+- **DA1 - Code under test.** The analysis uses `src/main/java/bank/utils/FeesCalculator.java` as provided in the
+  course repository (commit `a617ec3`). Following the assignment's note, the use is the statement in
+  the provided code, which has no rounding call.
+- **DA2 - Declaration.** Line 35 (`double interestPercentage;`) assigns no value, so it is not a
+  definition. It is merged into the entry node 33.
+- **DA3 - Terminology.** The method returns "interest", but the specification calls the same
+  amount a fee. We compare the return value with the specified fee.
+- **DA4 - Inputs and oracle.** Inputs are valid and away from the thresholds. The expected fee is
+  the amount times the specified rate, compared with a tolerance of 1e-9.
+
+#### DU-paths for `interestPercentage`
+
+| DU-path | Definition | Use | Node sequence | Definition-clear | Execution path that covers it |
+|---|---|---|---|---|---|
+| DU1 | 42 | 70 (c-use) | 42-70 | Yes | 33-37-39-41-42-70-72 |
+| DU2 | 44 | 70 (c-use) | 44-70 | Yes | 33-37-39-41-44-70-72 |
+| DU3 | 48 | 70 (c-use) | 48-70 | Yes | 33-37-39-47-48-70-72 |
+| DU4 | 50 | 70 (c-use) | 50-70 | Yes | 33-37-39-47-50-70-72 |
+| DU5 | 56 | 70 (c-use) | 56-70 | Yes | 33-37-54-55-56-70-72 |
+| DU6 | 58 | 70 (c-use) | 58-70 | Yes | 33-37-54-55-58-70-72 |
+| DU7 | 62 | 70 (c-use) | 62-70 | Yes | 33-37-54-61-62-70-72 |
+| DU8 | 64 | 70 (c-use) | 64-70 | Yes | 33-37-54-61-64-70-72 |
+
+The eight definitions are on mutually exclusive branches, and control goes straight from each one
+to line 70. No path can therefore redefine the variable before its use, and all eight DU-paths
+are definition-clear.
+
+### 1.3 Transfer: basis path testing
+
+#### Process
 
 1. **Build the control-flow graph** from the code as it is, one node per executable statement,
    named by its source line number.
@@ -16,7 +122,7 @@
 6. **Pick one test case per path** from its conditions, compute the expected fee from the
    specification, and run it as a JUnit test against `calculateTransferFee`.
 
-### Assumptions
+#### Assumptions
 
 - **TA1 - Code under test.** The CFG is drawn from `src/main/java/bank/utils/FeesCalculator.java`
   as provided in the course repository (commit `a617ec3`); all line numbers refer to that file.
@@ -38,7 +144,7 @@
   specification, converted from a percentage to a fraction (0.1% = 0.001). Fees are compared with
   a tolerance of 1e-9 to allow for floating-point rounding.
 
-### Control-flow graph
+#### Control-flow graph
 
 Each node is named by its line number in `src/main/java/bank/utils/FeesCalculator.java`.
 Comments, blank lines and closing braces are not nodes. Line 77 (`double feePercentage;`) only
@@ -139,7 +245,7 @@ flowchart TD
     n142 --> n144
 ```
 
-### Cyclomatic complexity
+#### Cyclomatic complexity
 
 | Method | Count | V(G) |
 |---|---|---|
@@ -150,7 +256,7 @@ flowchart TD
 So there are 16 linearly independent basis paths. Because the decisions form a tree with no loops,
 each basis path ends in a different assignment node (83 … 135).
 
-### Basis paths (McCabe baseline method)
+#### Basis paths (McCabe baseline method)
 
 **Process.** We picked a baseline path and then flipped one decision at a time, keeping every other
 decision as close to the path it was derived from as possible:
@@ -187,11 +293,11 @@ rank 16, so the set is linearly independent and its size equals V(G).
 
 `from` = `fromAccountBalance`, `to` = `toAccountBalance`.
 
-### Path conditions
+#### Path conditions
 
 The input conditions that drive execution down each path. Every path is feasible: the four inputs
 are independent parameters, so any combination of outcomes can be produced. Test values for each
-path (task T3) are chosen from these conditions; expected fees come from the A2 specification,
+path are chosen from these conditions; expected fees come from the A2 specification,
 not from the code.
 
 | Path | student | amount | fromAccountBalance | toAccountBalance |
@@ -213,7 +319,7 @@ not from the code.
 | P15 | false | ≥ 100 | < 1000 | ≥ 1000 |
 | P16 | false | ≥ 100 | ≥ 1000 | ≥ 1000 |
 
-### Specification rule for each path
+#### Specification rule for each path
 
 Each path's conditions match exactly one rule of the Assignment 2 transfer specification
 ("The business logic: fee requirements", Transfer). That rule gives the expected rate used as the
@@ -238,11 +344,54 @@ test oracle (TA7).
 | P15 | Non-student, amount ≥ $100, from < $1,000, to ≥ $1,000 | 0.05% (0.0005) |
 | P16 | Non-student, amount ≥ $100, from ≥ $1,000, to ≥ $1,000 | 0.25% (0.0025) |
 
-### Test cases
+### 1.4 Bonus: faults outside `FeesCalculator`
+
+**Technique.** DU-path testing of the variables that hold the new account balance. The tests are in
+`src/test/java/bank/transactions/BankTransactionDataFlowTest.java`. They use the real
+`FeesCalculator` and mock only `DBHandler`, because its constructor opens the real database.
+
+**Assumptions.**
+
+- **BA1 - Transfer.** The balance saved for an account must be the one the receipt reports for it.
+  This does not depend on the fee amount, so the rate faults TF-1 to TF-16 cannot cause the failure.
+- **BA2 - Withdrawal.** The specification gives the fee but not the new balance. We take a fee to be
+  a charge, so it lowers the balance. `calculateWithdrawalFee` returns the correct fee for these
+  inputs (TC-W03), so a fee fault cannot cause the failure.
+
+## 2. Test cases
+
+### 2.1 Withdrawal
+
+Implemented in `src/test/java/bank/utils/WithdrawalSliceTest.java`.
+
+| Test case | Slice statements executed | student | amount | accountBalance | dayOfWeek | Specification rule (Withdrawal) | Expected fee ($) |
+|---|---|---|---|---|---|---|---|
+| TC-W01 | 6-10-12-13-28-30 | true | 200 | 500 | Saturday | Student, weekend: no fee | 0.00 |
+| TC-W02 | 6-10-12-15-28-30 | true | 200 | 500 | Monday | Student, otherwise: 0.1% | 0.20 |
+| TC-W03 | 6-10-18-19-28-30 | false | 200 | 500 | Monday | Non-student, balance < $1,000: 0.2% | 0.40 |
+| TC-W04 | 6-10-18-20-21-28-30 | false | 200 | 5000 | Monday | Non-student, $1,000 ≤ balance < $10,000: 0.1% | 0.20 |
+| TC-W05 | 6-10-18-20-23-28-30 | false | 200 | 20000 | Monday | Non-student, balance > $10,000: no fee | 0.00 |
+
+### 2.2 Deposit
+
+Implemented in `src/test/java/bank/utils/DepositDuPathTest.java`.
+
+| Test case | DU-path | student | amount | accountBalance | Specification rule (Deposit) | Expected fee ($) |
+|---|---|---|---|---|---|---|
+| TC-D01 | DU1 | true | 200 | 2000 | Student, amount > $100, balance > $1,000: 1% | 2.00 |
+| TC-D02 | DU2 | true | 200 | 500 | Student, amount > $100, otherwise: 0.5% | 1.00 |
+| TC-D03 | DU3 | true | 50 | 6000 | Student, amount ≤ $100, balance > $5,000: 0.5% | 0.25 |
+| TC-D04 | DU4 | true | 50 | 2000 | Student, amount ≤ $100, otherwise: no fee | 0.00 |
+| TC-D05 | DU5 | false | 1000 | 6000 | Non-student, amount > $500, balance > $5,000: 1% | 10.00 |
+| TC-D06 | DU6 | false | 1000 | 2000 | Non-student, amount > $500, otherwise: 0.5% | 5.00 |
+| TC-D07 | DU7 | false | 200 | 20000 | Non-student, amount ≤ $500, balance > $10,000: 0.5% | 1.00 |
+| TC-D08 | DU8 | false | 200 | 5000 | Non-student, amount ≤ $500, otherwise: no fee | 0.00 |
+
+### 2.3 Transfer
 
 One test case per basis path, implemented in `src/test/java/bank/utils/TransferBasisPathTest.java`.
 Amounts are 50 or 200 and balances are 500 or 2000, all away from the thresholds (TA6). The expected
-fee is the amount times the rate in the specification table above.
+fee is the amount times the rate in the specification table in section 1.3.
 
 | Test case | Path | student | amount | fromAccountBalance | toAccountBalance | Expected fee ($) |
 |---|---|---|---|---|---|---|
@@ -263,136 +412,28 @@ fee is the amount times the rate in the specification table above.
 | TC-T15 | P15 | false | 200 | 500 | 2000 | 200 × 0.0005 = 0.10 |
 | TC-T16 | P16 | false | 200 | 2000 | 2000 | 200 × 0.0025 = 0.50 |
 
-## Deposit fee (`FeesCalculator.calculateDepositInterest`): DU-path testing
+### 2.4 Bonus
 
-### Process
-
-1. **Find the definitions** of `interestPercentage`: every statement that assigns it a value.
-2. **Find its uses.** The only one is the computation use (c-use) at line 70,
-   `double interest = amount * interestPercentage`.
-3. **List the paths from each definition to the use** and check that each is definition-clear.
-4. **Find the execution path** that reaches each definition. A DU-path starts at its definition,
-   so the decisions before it are not part of the DU-path, but a test must satisfy them to reach it.
-5. **Pick one test case per DU-path.** It executes every statement on that DU-path. The expected
-   fee comes from the specification rule that the inputs satisfy.
-
-### Assumptions
-
-- **DA1 - Code under test.** As in TA1. Following the assignment's note, the use is the statement in
-  the provided code, which has no rounding call.
-- **DA2 - Declaration.** Line 35 (`double interestPercentage;`) assigns no value, so it is not a
-  definition. It is merged into the entry node 33.
-- **DA3 - Terminology.** The method returns "interest", but the specification calls the same
-  amount a fee. We compare the return value with the specified fee.
-- **DA4 - Inputs and oracle.** Inputs are valid and away from the thresholds. The expected fee is
-  the amount times the specified rate, compared with a tolerance of 1e-9.
-
-### DU-paths for `interestPercentage`
-
-| DU-path | Definition | Use | Node sequence | Definition-clear | Execution path that covers it |
+| Test case | Class | Variable | DU-path | Inputs (non-student) | Expected |
 |---|---|---|---|---|---|
-| DU1 | 42 | 70 (c-use) | 42-70 | Yes | 33-37-39-41-42-70-72 |
-| DU2 | 44 | 70 (c-use) | 44-70 | Yes | 33-37-39-41-44-70-72 |
-| DU3 | 48 | 70 (c-use) | 48-70 | Yes | 33-37-39-47-48-70-72 |
-| DU4 | 50 | 70 (c-use) | 50-70 | Yes | 33-37-39-47-50-70-72 |
-| DU5 | 56 | 70 (c-use) | 56-70 | Yes | 33-37-54-55-56-70-72 |
-| DU6 | 58 | 70 (c-use) | 58-70 | Yes | 33-37-54-55-58-70-72 |
-| DU7 | 62 | 70 (c-use) | 62-70 | Yes | 33-37-54-61-62-70-72 |
-| DU8 | 64 | 70 (c-use) | 64-70 | Yes | 33-37-54-61-64-70-72 |
+| TC-B01 | `BankTransfer` | `newFromAmount` | 46-47-48-50-51 (definition at 46, use at 51) | Chequing $5,000 to Savings $2,000, amount $200 | Chequing is saved with the balance reported for Chequing |
+| TC-B02 | `BankWithdrawal` | `amountRequired` | 44-47-48-50 (definition at 44, use at 50) | Chequing $500, amount $200 | Chequing is saved as 500 − 200 − 0.40 = $299.60 |
 
-The eight definitions are on mutually exclusive branches, and control goes straight from each one
-to line 70. No path can therefore redefine the variable before its use, and all eight DU-paths
-are definition-clear.
+## 3. Test results
 
-### Test cases
-
-Implemented in `src/test/java/bank/utils/DepositDuPathTest.java`.
-
-| Test case | DU-path | student | amount | accountBalance | Specification rule (Deposit) | Expected fee ($) |
-|---|---|---|---|---|---|---|
-| TC-D01 | DU1 | true | 200 | 2000 | Student, amount > $100, balance > $1,000: 1% | 2.00 |
-| TC-D02 | DU2 | true | 200 | 500 | Student, amount > $100, otherwise: 0.5% | 1.00 |
-| TC-D03 | DU3 | true | 50 | 6000 | Student, amount ≤ $100, balance > $5,000: 0.5% | 0.25 |
-| TC-D04 | DU4 | true | 50 | 2000 | Student, amount ≤ $100, otherwise: no fee | 0.00 |
-| TC-D05 | DU5 | false | 1000 | 6000 | Non-student, amount > $500, balance > $5,000: 1% | 10.00 |
-| TC-D06 | DU6 | false | 1000 | 2000 | Non-student, amount > $500, otherwise: 0.5% | 5.00 |
-| TC-D07 | DU7 | false | 200 | 20000 | Non-student, amount ≤ $500, balance > $10,000: 0.5% | 1.00 |
-| TC-D08 | DU8 | false | 200 | 5000 | Non-student, amount ≤ $500, otherwise: no fee | 0.00 |
-
-## Withdrawal fee (`FeesCalculator.calculateWithdrawalFee`): slice-based testing
-
-### Process
-
-1. **Set the criterion** FinalUse(`fee`), the statement `return fee` at line 30. The slice is
-   S(fee, 30).
-2. **Work backwards** from line 30, adding every statement that the value of `fee` depends on
-   through data. Then add the decisions that control those statements, and the definitions those
-   decisions use, until nothing new is added.
-3. **Choose tests** until every executable statement in the slice has run at least once.
-4. **Take the expected fee** from the specification rule that each test's inputs satisfy.
-
-### Assumptions
-
-- **WA1 - Code under test.** As in TA1. The provided method has no rounding call to ignore.
-- **WA2 - Declaration.** Line 8 (`double feePercentage;`) assigns no value, so it is not a slice
-  element. It would only be kept to make the slice compile.
-- **WA3 - Parameters.** Line 6 is the method entry, where the four parameters are defined.
-- **WA4 - Compound decision.** Line 12 is one statement. Statement coverage needs both of its
-  outcomes, because they lead to lines 13 and 15, but not every combination of its two conditions.
-  One weekend day (Saturday) is enough.
-- **WA5 - Day of week.** `dayOfWeek` uses the `java.util.Calendar` constants.
-- **WA6 - Specification gap.** The specification gives no fee for a non-student whose balance is
-  exactly $10,000. We do not test that value; TC-W05 uses $20,000.
-- **WA7 - Inputs and oracle.** Inputs are valid and away from the thresholds. The expected fee is
-  the amount times the specified rate, compared with a tolerance of 1e-9.
-
-### Slice S(fee, 30)
-
-| Line | Statement | Why it is in the slice |
-|---|---|---|
-| 30 | `return fee` | The slicing criterion |
-| 28 | `double fee = amount * feePercentage` | Defines `fee`, used at 30 |
-| 13 | `feePercentage = 0.0` | Definition of `feePercentage` that reaches 28 |
-| 15 | `feePercentage = 0.001` | Definition of `feePercentage` that reaches 28 |
-| 19 | `feePercentage = 0.002` | Definition of `feePercentage` that reaches 28 |
-| 21 | `feePercentage = 0.001` | Definition of `feePercentage` that reaches 28 |
-| 23 | `feePercentage = 0.0` | Definition of `feePercentage` that reaches 28 |
-| 12 | `if (dayOfWeek is SATURDAY or SUNDAY)` | Controls 13 and 15 |
-| 18 | `if (accountBalance < 1000.00)` | Controls 19 and 20 |
-| 20 | `else if (accountBalance < 10000.00)` | Controls 21 and 23 |
-| 10 | `if (student)` | Controls 12 and 18 |
-| 6 | Method entry | Defines `amount` (used at 28), `student` (10), `dayOfWeek` (12) and `accountBalance` (18, 20) |
-
-S(fee, 30) = {6, 10, 12, 13, 15, 18, 19, 20, 21, 23, 28, 30}. This is every executable statement in
-the method, because the method computes only `fee`.
-
-The five definitions of `feePercentage` are on mutually exclusive branches. One test can execute
-only one of them, so at least five tests are needed, and the five below cover the whole slice.
-
-### Test cases
-
-Implemented in `src/test/java/bank/utils/WithdrawalSliceTest.java`.
-
-| Test case | Slice statements executed | student | amount | accountBalance | dayOfWeek | Specification rule (Withdrawal) | Expected fee ($) |
-|---|---|---|---|---|---|---|---|
-| TC-W01 | 6-10-12-13-28-30 | true | 200 | 500 | Saturday | Student, weekend: no fee | 0.00 |
-| TC-W02 | 6-10-12-15-28-30 | true | 200 | 500 | Monday | Student, otherwise: 0.1% | 0.20 |
-| TC-W03 | 6-10-18-19-28-30 | false | 200 | 500 | Monday | Non-student, balance < $1,000: 0.2% | 0.40 |
-| TC-W04 | 6-10-18-20-21-28-30 | false | 200 | 5000 | Monday | Non-student, $1,000 ≤ balance < $10,000: 0.1% | 0.20 |
-| TC-W05 | 6-10-18-20-23-28-30 | false | 200 | 20000 | Monday | Non-student, balance > $10,000: no fee | 0.00 |
-
-## Test results
-
-From the CI run on PR #8 ([run 46546186539](https://github.com/hainguyenphc/cs4472-assignment2-atm/actions/runs/46546186539)):
+These results are from CI [run 46546402441](https://github.com/hainguyenphc/cs4472-assignment2-atm/actions/runs/46546402441) on PR #9.
 
 | Bucket | JUnit class | Tests | Passed | Failed |
 |---|---|---|---|---|
 | Withdrawal | `WithdrawalSliceTest` | 5 | 5 | 0 |
 | Deposit | `DepositDuPathTest` | 8 | 7 | 1 |
 | Transfer | `TransferBasisPathTest` | 16 | 0 | 16 |
-| **Total** | | **29** | **12** | **17** |
+| **Required total** | | **29** | **12** | **17** |
+| Bonus | `BankTransactionDataFlowTest` | 2 | 0 | 2 |
+| **Total with bonus** | | **31** | **12** | **19** |
 
-The full CI suite has 32 tests. The other three come with the course starter code, and all pass.
+The full CI suite has 34 tests: 15 pass and 19 fail. The other three tests come with the course
+starter code, and all pass.
 
 | Test case | Operation | Expected fee ($) | Actual fee ($) | Result |
 |---|---|---|---|---|
@@ -409,52 +450,68 @@ The full CI suite has 32 tests. The other three come with the course starter cod
 | TC-D06 | Deposit | 5.00 | 5.00 | Pass |
 | TC-D07 | Deposit | 1.00 | 1.00 | Pass |
 | TC-D08 | Deposit | 0.00 | 0.00 | Pass |
-| TC-T01 | Transfer | 0.05 | 0.5 | **Fail** |
+| TC-T01 | Transfer | 0.05 | 0.50 | **Fail** |
 | TC-T02 | Transfer | 0.10 | 1.00 | **Fail** |
 | TC-T03 | Transfer | 0.10 | 1.00 | **Fail** |
-| TC-T04 | Transfer | 0.25 | 2.5 | **Fail** |
+| TC-T04 | Transfer | 0.25 | 2.50 | **Fail** |
 | TC-T05 | Transfer | 0.025 | 0.25 | **Fail** |
 | TC-T06 | Transfer | 0.125 | 1.25 | **Fail** |
 | TC-T07 | Transfer | 0.50 | 5.00 | **Fail** |
-| TC-T08 | Transfer | 0.05 | 0.5 | **Fail** |
-| TC-T09 | Transfer | 0.25 | 2.5 | **Fail** |
+| TC-T08 | Transfer | 0.05 | 0.50 | **Fail** |
+| TC-T09 | Transfer | 0.25 | 2.50 | **Fail** |
 | TC-T10 | Transfer | 0.20 | 2.00 | **Fail** |
 | TC-T11 | Transfer | 0.50 | 5.00 | **Fail** |
-| TC-T12 | Transfer | 0.05 | 0.5 | **Fail** |
-| TC-T13 | Transfer | 0.25 | 2.5 | **Fail** |
+| TC-T12 | Transfer | 0.05 | 0.50 | **Fail** |
+| TC-T13 | Transfer | 0.25 | 2.50 | **Fail** |
 | TC-T14 | Transfer | 1.00 | 10.00 | **Fail** |
 | TC-T15 | Transfer | 0.10 | 1.00 | **Fail** |
 | TC-T16 | Transfer | 0.50 | 11.00 | **Fail** |
 
-## Fault localization
+The bonus tests check saved balances, not fees:
 
-All faults are in `src/main/java/bank/utils/FeesCalculator.java`. Each failing test reaches a
-different faulty assignment, so no two tests share an entry.
+| Test case | Operation | Expected saved balance ($) | Actual saved balance ($) | Result |
+|---|---|---|---|---|
+| TC-B01 | Transfer | 4789.00 (the balance on the receipt) | 2189.00 | **Fail** |
+| TC-B02 | Withdrawal | 299.60 | 300.40 | **Fail** |
+
+## 4. Fault localization
+
+### 4.1 `FeesCalculator`
+
+All of these faults are in `src/main/java/bank/utils/FeesCalculator.java`. Each failing test
+reaches a different faulty assignment, so no two tests share an entry.
 
 | Fault | Failing test | Method | Line | Justification |
 |---|---|---|---|---|
-| DF-1 | TC-D04 | `calculateDepositInterest` | 50 | The fee is $0.10 instead of $0 because DU4 carries `interestPercentage = 0.002` to line 70, but this rule has no fee. |
-| TF-1 | TC-T01 | `calculateTransferFee` | 83 | The fee is $0.5 instead of $0.05 because P1 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
-| TF-2 | TC-T02 | `calculateTransferFee` | 113 | The fee is $1 instead of $0.1 because P2 assigns `feePercentage = 0.02`; the specified rate is 0.002. |
-| TF-3 | TC-T03 | `calculateTransferFee` | 97 | The fee is $1 instead of $0.1 because P3 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
-| TF-4 | TC-T04 | `calculateTransferFee` | 89 | The fee is $2.5 instead of $0.25 because P4 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
+| DF-1 | TC-D04 | `calculateDepositInterest` | 50 | The fee is $0.10 instead of $0.00 because DU4 carries `interestPercentage = 0.002` to line 70, but this rule has no fee. |
+| TF-1 | TC-T01 | `calculateTransferFee` | 83 | The fee is $0.50 instead of $0.05 because P1 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
+| TF-2 | TC-T02 | `calculateTransferFee` | 113 | The fee is $1.00 instead of $0.10 because P2 assigns `feePercentage = 0.02`; the specified rate is 0.002. |
+| TF-3 | TC-T03 | `calculateTransferFee` | 97 | The fee is $1.00 instead of $0.10 because P3 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
+| TF-4 | TC-T04 | `calculateTransferFee` | 89 | The fee is $2.50 instead of $0.25 because P4 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
 | TF-5 | TC-T05 | `calculateTransferFee` | 85 | The fee is $0.25 instead of $0.025 because P5 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
 | TF-6 | TC-T06 | `calculateTransferFee` | 91 | The fee is $1.25 instead of $0.125 because P6 assigns `feePercentage = 0.025`; the specified rate is 0.0025. |
-| TF-7 | TC-T07 | `calculateTransferFee` | 103 | The fee is $5 instead of $0.5 because P7 assigns `feePercentage = 0.025`; the specified rate is 0.0025. |
-| TF-8 | TC-T08 | `calculateTransferFee` | 99 | The fee is $0.5 instead of $0.05 because P8 assigns `feePercentage = 0.0025`; the specified rate is 0.00025. |
-| TF-9 | TC-T09 | `calculateTransferFee` | 105 | The fee is $2.5 instead of $0.25 because P9 assigns `feePercentage = 0.0125`; the specified rate is 0.00125. |
-| TF-10 | TC-T10 | `calculateTransferFee` | 127 | The fee is $2 instead of $0.2 because P10 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
-| TF-11 | TC-T11 | `calculateTransferFee` | 119 | The fee is $5 instead of $0.5 because P11 assigns `feePercentage = 0.1`; the specified rate is 0.01. |
-| TF-12 | TC-T12 | `calculateTransferFee` | 115 | The fee is $0.5 instead of $0.05 because P12 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
-| TF-13 | TC-T13 | `calculateTransferFee` | 121 | The fee is $2.5 instead of $0.25 because P13 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
-| TF-14 | TC-T14 | `calculateTransferFee` | 133 | The fee is $10 instead of $1 because P14 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
-| TF-15 | TC-T15 | `calculateTransferFee` | 129 | The fee is $1 instead of $0.1 because P15 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
-| TF-16 | TC-T16 | `calculateTransferFee` | 135 | The fee is $11 instead of $0.5 because P16 assigns `feePercentage = 0.055`; the specified rate is 0.0025. |
+| TF-7 | TC-T07 | `calculateTransferFee` | 103 | The fee is $5.00 instead of $0.50 because P7 assigns `feePercentage = 0.025`; the specified rate is 0.0025. |
+| TF-8 | TC-T08 | `calculateTransferFee` | 99 | The fee is $0.50 instead of $0.05 because P8 assigns `feePercentage = 0.0025`; the specified rate is 0.00025. |
+| TF-9 | TC-T09 | `calculateTransferFee` | 105 | The fee is $2.50 instead of $0.25 because P9 assigns `feePercentage = 0.0125`; the specified rate is 0.00125. |
+| TF-10 | TC-T10 | `calculateTransferFee` | 127 | The fee is $2.00 instead of $0.20 because P10 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
+| TF-11 | TC-T11 | `calculateTransferFee` | 119 | The fee is $5.00 instead of $0.50 because P11 assigns `feePercentage = 0.1`; the specified rate is 0.01. |
+| TF-12 | TC-T12 | `calculateTransferFee` | 115 | The fee is $0.50 instead of $0.05 because P12 assigns `feePercentage = 0.01`; the specified rate is 0.001. |
+| TF-13 | TC-T13 | `calculateTransferFee` | 121 | The fee is $2.50 instead of $0.25 because P13 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
+| TF-14 | TC-T14 | `calculateTransferFee` | 133 | The fee is $10.00 instead of $1.00 because P14 assigns `feePercentage = 0.05`; the specified rate is 0.005. |
+| TF-15 | TC-T15 | `calculateTransferFee` | 129 | The fee is $1.00 instead of $0.10 because P15 assigns `feePercentage = 0.005`; the specified rate is 0.0005. |
+| TF-16 | TC-T16 | `calculateTransferFee` | 135 | The fee is $11.00 instead of $0.50 because P16 assigns `feePercentage = 0.055`; the specified rate is 0.0025. |
 
-## Coverage
+### 4.2 Bonus
+
+| Fault | Failing test | Class, method and line | Justification |
+|---|---|---|---|
+| BF-1 | TC-B01 | `BankTransfer.perform`, lines 50-51 | `newToAmount` is saved to the source account and `newFromAmount` to the destination, so the saved balances are swapped. |
+| BF-2 | TC-B02 | `BankWithdrawal.perform`, line 44 | `amountRequired = amount - fees` subtracts the fee instead of adding it, so the fee is added back to the balance: $300.40 is saved instead of $299.60. |
+
+## 5. Coverage
 
 JaCoCo figures (covered/total) for `FeesCalculator`, from the "Report FeesCalculator coverage" step
-of the same CI run:
+of the CI run in section 3:
 
 | Method | Instructions | Lines | Branches |
 |---|---|---|---|
@@ -471,26 +528,3 @@ follows the path already covered by TC-W04, so it adds no coverage.
 
 The coverage comment on the PR shows a lower figure because it covers the whole project, including
 the UI, session and database code that this assignment does not target.
-
-## Bonus: faults outside `FeesCalculator`
-
-**Technique.** DU-path testing of the variables that hold the new account balance. The tests are in
-`src/test/java/bank/transactions/BankTransactionDataFlowTest.java`. They use the real
-`FeesCalculator` and mock only `DBHandler`, because its constructor opens the real database.
-
-**Assumptions.**
-- **BA1 - Transfer.** The balance saved for an account must be the one the receipt reports for it.
-  This does not depend on the fee amount, so the rate faults TF-1 to TF-16 cannot cause the failure.
-- **BA2 - Withdrawal.** The specification gives the fee but not the new balance. We take a fee to be
-  a charge, so it lowers the balance. `calculateWithdrawalFee` returns the correct fee for these
-  inputs (TC-W03), so a fee fault cannot cause the failure.
-
-| Test case | Class | Variable | DU-path | Inputs (non-student) | Expected |
-|---|---|---|---|---|---|
-| TC-B01 | `BankTransfer` | `newFromAmount` | 46-48-50-51 (definition at 46, use at 51) | Chequing $5,000 to Savings $2,000, amount $200 | Chequing is saved with the balance reported for Chequing |
-| TC-B02 | `BankWithdrawal` | `amountRequired` | 44-47-48-50 (definition at 44, use at 50) | Chequing $500, amount $200 | Chequing is saved as 500 − 200 − 0.40 = $299.60 |
-
-| Fault | Failing test | Class, method and line | Justification |
-|---|---|---|---|
-| BF-1 | TC-B01 | `BankTransfer.perform`, lines 50-51 | `newToAmount` is saved to the source account and `newFromAmount` to the destination, so the saved balances are swapped. |
-| BF-2 | TC-B02 | `BankWithdrawal.perform`, line 44 | `amountRequired = amount - fees` subtracts the fee instead of adding it, so the customer keeps the fee instead of paying it. |

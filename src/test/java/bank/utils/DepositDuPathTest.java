@@ -8,7 +8,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /**
  * DU-path tests for interestPercentage in calculateDepositInterest: one test per DU-path,
  * from each definition to the use at line 70. Derivation: docs/assignment2.md.
- * Expected fees come from the Assignment 2 specification, not from the code.
+ * Expected fees: Assignment 2, "The business logic: fee requirements", Deposit.
  */
 class DepositDuPathTest {
 	private static final double TOLERANCE = 1e-9;
