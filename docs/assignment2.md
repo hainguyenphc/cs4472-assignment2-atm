@@ -240,6 +240,25 @@ test oracle (TA7).
 
 ### Test cases
 
-One test case per basis path (TC-T01 for P1 … TC-T16 for P16), with concrete inputs taken from the
-path conditions above and the expected fee computed from the rate in the specification table.
-This table is added with the transfer JUnit tests (tasks T3 and T4).
+One test case per basis path, implemented in `src/test/java/bank/utils/TransferBasisPathTest.java`.
+Amounts are 50 or 200 and balances are 500 or 2000, all away from the thresholds (TA6). The expected
+fee is the amount times the rate in the specification table above.
+
+| Test case | Path | student | amount | fromAccountBalance | toAccountBalance | Expected fee ($) |
+|---|---|---|---|---|---|---|
+| TC-T01 | P1 | true | 50 | 500 | 500 | 50 × 0.001 = 0.05 |
+| TC-T02 | P2 | false | 50 | 500 | 500 | 50 × 0.002 = 0.10 |
+| TC-T03 | P3 | true | 200 | 500 | 500 | 200 × 0.0005 = 0.10 |
+| TC-T04 | P4 | true | 50 | 2000 | 500 | 50 × 0.005 = 0.25 |
+| TC-T05 | P5 | true | 50 | 500 | 2000 | 50 × 0.0005 = 0.025 |
+| TC-T06 | P6 | true | 50 | 2000 | 2000 | 50 × 0.0025 = 0.125 |
+| TC-T07 | P7 | true | 200 | 2000 | 500 | 200 × 0.0025 = 0.50 |
+| TC-T08 | P8 | true | 200 | 500 | 2000 | 200 × 0.00025 = 0.05 |
+| TC-T09 | P9 | true | 200 | 2000 | 2000 | 200 × 0.00125 = 0.25 |
+| TC-T10 | P10 | false | 200 | 500 | 500 | 200 × 0.001 = 0.20 |
+| TC-T11 | P11 | false | 50 | 2000 | 500 | 50 × 0.01 = 0.50 |
+| TC-T12 | P12 | false | 50 | 500 | 2000 | 50 × 0.001 = 0.05 |
+| TC-T13 | P13 | false | 50 | 2000 | 2000 | 50 × 0.005 = 0.25 |
+| TC-T14 | P14 | false | 200 | 2000 | 500 | 200 × 0.005 = 1.00 |
+| TC-T15 | P15 | false | 200 | 500 | 2000 | 200 × 0.0005 = 0.10 |
+| TC-T16 | P16 | false | 200 | 2000 | 2000 | 200 × 0.0025 = 0.50 |
